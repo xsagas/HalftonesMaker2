@@ -1,0 +1,33 @@
+name: Validate
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Syntax check
+        run: |
+          node --check main.js
+          for file in modules/*.js scripts/*.js; do
+            node --check "$file"
+          done
+
+      - name: Validate manifest, icons and DOM ids
+        run: node scripts/validate-plugin.js
+
+      - name: Static checks (HTML, CSS, requires)
+        run: node scripts/static-check.js

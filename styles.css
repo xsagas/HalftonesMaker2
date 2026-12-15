@@ -1,0 +1,312 @@
+/* Tokens nativos de Spectrum / Photoshop UXP + adaptación automática a temas claros/oscuros */
+:root {
+  --ht-bg: var(--uxp-host-background-color, #2c2c2c);
+  --ht-surface: var(--uxp-host-background-color, #242424);
+  --ht-text: var(--uxp-host-text-color, #e6e6e6);
+  --ht-text-muted: #a8a8a8;
+  --ht-border: var(--uxp-host-border-color, #454545);
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --ht-bg: var(--uxp-host-background-color, #f5f5f5);
+    --ht-surface: var(--uxp-host-background-color, #ffffff);
+    --ht-text: var(--uxp-host-text-color, #1f1f1f);
+    --ht-text-muted: #666666;
+    --ht-border: var(--uxp-host-border-color, #d0d0d0);
+  }
+}
+
+/* Reglas base seguras para el motor de renderizado UXP */
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background-color: var(--ht-bg);
+  color: var(--ht-text);
+  font-family: var(--uxp-host-font-family, adobe-clean, "Source Sans Pro", sans-serif);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+/* Contenedor principal: header fijo arriba, contenido con scroll y footer fijo abajo */
+#app.panel-container {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 240px;
+  overflow: hidden;
+}
+
+/* Encabezado del panel */
+.panel-header {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 38px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--ht-border);
+  background-color: var(--ht-surface);
+}
+
+.panel-header sp-heading {
+  margin: 0;
+  padding: 0;
+}
+
+.status-badge {
+  flex: 0 0 auto;
+  font-size: 10px;
+  line-height: 1.2;
+  padding: 3px 7px;
+  margin-left: 8px;
+  border-radius: 3px;
+  background-color: var(--ht-border);
+  color: var(--ht-text);
+  white-space: nowrap;
+}
+
+/* Área desplazable de controles */
+.panel-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 12px 14px 16px 14px;
+  display: block;
+}
+
+/* Secciones: usar block + flex-shrink: 0 evita que UXP aplaste los grupos entre sí */
+.group {
+  display: block;
+  width: 100%;
+  margin: 0 0 12px 0;
+  padding: 0;
+}
+
+.group:last-child {
+  margin-bottom: 0;
+}
+
+.group-title {
+  display: block;
+  width: 100%;
+  font-weight: 700;
+  font-size: 11px;
+  line-height: 1.3;
+  letter-spacing: 0.4px;
+  color: var(--ht-text-muted);
+  margin: 0 0 10px 0;
+  padding: 0;
+}
+
+/* Cada campo individual mantiene su propia altura y separación inferior */
+.field {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin: 0 0 12px 0;
+  padding: 0;
+}
+
+.field:last-child {
+  margin-bottom: 4px;
+}
+
+/* Fila superior de etiqueta + valor numérico */
+.field-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 18px;
+  margin: 0 0 4px 0;
+  padding: 0;
+}
+
+.field-row sp-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0 8px 0 0;
+  padding: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.field > sp-label {
+  display: block;
+  margin: 0 0 5px 0;
+  padding: 0;
+}
+
+.value-readout {
+  flex: 0 0 auto;
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--ht-text-muted);
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Controles Spectrum con altura mínima garantizada para evitar solapamientos */
+sp-slider {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 26px;
+  margin: 0;
+  padding: 0;
+}
+
+sp-picker {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 30px;
+  margin: 2px 0 0 0;
+  padding: 0;
+}
+
+sp-checkbox {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 24px;
+  margin: 2px 0;
+  padding: 0;
+}
+
+sp-divider {
+  display: block;
+  width: 100%;
+  margin: 8px 0 14px 0;
+}
+
+/* Dos columnas de campos con separación real y prevención de desbordamiento */
+.field-grid-2 {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+  width: 100%;
+  margin: 0 0 8px 0;
+}
+
+.field-grid-2:last-child {
+  margin-bottom: 0;
+}
+
+.field-grid-2 > .field {
+  flex: 1 1 0;
+  width: 50%;
+  min-width: 0;
+  margin-bottom: 4px;
+}
+
+.field-grid-2 > .field + .field {
+  margin-left: 12px;
+}
+
+/* Tres columnas (RGB): apiladas en paneles estrechos, en fila desde 320px */
+.field-grid-3 {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  margin: 4px 0 0 0;
+}
+
+.field-grid-3 > .field {
+  width: 100%;
+  min-width: 0;
+  margin: 0 0 10px 0;
+}
+
+.field-grid-3 > .field:last-child {
+  margin-bottom: 0;
+}
+
+@media (min-width: 320px) {
+  .field-grid-3 {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+  }
+
+  .field-grid-3 > .field {
+    flex: 1 1 0;
+    width: 33.333%;
+    min-width: 0;
+    margin-bottom: 0;
+  }
+
+  .field-grid-3 > .field + .field {
+    margin-left: 10px;
+  }
+}
+
+/* Barra inferior fija de acciones */
+.panel-footer {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--ht-border);
+  background-color: var(--ht-surface);
+}
+
+.panel-footer sp-button {
+  flex: 0 0 auto;
+  margin: 0;
+}
+
+.panel-footer sp-button + sp-button {
+  margin-left: 8px;
+}
+
+/* Estado bloqueado durante executeAsModal */
+.panel-content.is-locked,
+.panel-footer.is-locked {
+  pointer-events: none;
+  opacity: 0.55;
+}
+
+/* Overlay de carga */
+.loading-overlay {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background-color: rgba(0, 0, 0, 0.45);
+  z-index: 10;
+}
+
+.loading-overlay span {
+  display: block;
+  margin-top: 10px;
+  text-align: center;
+}
+
+.loading-overlay.hidden {
+  display: none;
+}

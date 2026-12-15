@@ -1,0 +1,424 @@
+/*
+ * HalfTonesMaker2
+ * Copyright (C) 2026 Marlon
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+const photoshop = require("photoshop");
+const { batchPlay } = photoshop.action;
+const {
+  getActiveTargetContext,
+  selectLayerById,
+  duplicateActiveLayer,
+  convertActiveLayerToSmartObject
+} = require("./layerUtils.js");
+
+/** Espera con promesa (UXP soporta setTimeout). */
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Espera a que el documento activo cumpla una condición.
+ * Necesario porque abrir/cerrar el contenido de un Objeto Inteligente cambia
+ * el documento activo y la lectura inmediata puede devolver el anterior.
+ *
+ * @param {(doc: object) => boolean} predicate
+ * @param {string} description
+ * @param {number} [timeoutMs]
+ */
+async function waitForActiveDocument(predicate, description, timeoutMs = 3000) {
+  const start = Date.now();
+
+  for (;;) {
+    const doc = photoshop.app.activeDocument;
+    if (doc && predicate(doc)) return doc;
+
+    if (Date.now() - start >= timeoutMs) {
+      throw new Error(`Photoshop no activó ${description} a tiempo.`);
+    }
+    await delay(50);
+  }
+}
+
+/**
+ * Procesa una capa Objeto Inteligente: abre su contenido, aplica Escala de Grises,
+ * Niveles y Mapa de Bits (Halftone Screen), copia el resultado y cierra el Smart Object.
+ *
+ * @param {number} hostDocId
+ * @param {number} smartLayerId
+ * @param {object} params
+ * @param {number} angle
+ * @param {function} [onProgress]
+ */
+async function renderHalftoneIntoSmartObject(hostDocId, smartLayerId, params, angle, onProgress) {
+  if (onProgress) onProgress(`Generando trama (${angle}°) en Objeto Inteligente...`);
+
+  await selectLayerById(smartLayerId, false);
+
+  // Abrir contenido del Objeto Inteligente
+  await batchPlay(
+    [
+      {
+        _obj: "placedLayerEditContents",
+        documentID: hostDocId,
+        layerID: smartLayerId
+      }
+    ],
+    { modalBehavior: "execute" }
+  );
+
+  // El documento del contenido NO es el host: se espera a que Photoshop lo active.
+  const smartDoc = await waitForActiveDocument(
+    (doc) => doc.id !== hostDocId,
+    "el contenido del Objeto Inteligente"
+  );
+  const smartDocId = smartDoc.id;
+
+  try {
+    // Convertir a escala de grises y aplicar niveles
+    await batchPlay(
+      [
+        {
+          _obj: "convertMode",
+          to: { _class: "grayscaleMode" }
+        },
+        {
+          _obj: "levels",
+          presetKind: { _enum: "presetKindType", _value: "presetKindCustom" },
+          adjustment: [
+            {
+              _obj: "levelsAdjustment",
+              // `channel` es una referencia (objeto), no un array: si se envía
+              // como array Photoshop ignora los niveles.
+              channel: { _ref: "channel", _enum: "channel", _value: "gray" },
+              input: [params.inputShadow, params.inputMid],
+              output: [params.outputMin, params.outputMax]
+            }
+          ]
+        }
+      ],
+      { modalBehavior: "execute" }
+    );
+
+    // Convertir a Bitmap con pantalla de semitono
+    await batchPlay(
+      [
+        {
+          _obj: "convertMode",
+          to: {
+            _obj: "bitmapMode",
+            resolution: { _unit: "densityUnit", _value: params.resolution },
+            method: { _enum: "method", _value: "halftoneScreen" },
+            frequency: { _unit: "densityUnit", _value: params.frequency },
+            angle: { _unit: "angleUnit", _value: angle },
+            shape: { _enum: "shape", _value: params.shape }
+          }
+        },
+        // Seleccionar todo y copiar píxeles
+        {
+          _obj: "set",
+          _target: [{ _ref: "channel", _property: "selection" }],
+          to: { _enum: "ordinal", _value: "allEnum" }
+        },
+        {
+          _obj: "copyEvent",
+          copyHint: "pixels"
+        }
+      ],
+      { modalBehavior: "execute" }
+    );
+  } finally {
+    // Cerrar documento del Objeto Inteligente sin guardar cambios
+    await batchPlay(
+      [
+        {
+          _obj: "close",
+          documentID: smartDocId,
+          saving: { _enum: "yesNo", _value: "no" },
+          forceNotify: true
+        }
+      ],
+      { modalBehavior: "execute" }
+    );
+
+    // Al cerrar el contenido, Photoshop vuelve al documento host: sin esta
+    // espera, la máscara podría crearse en el documento equivocado.
+    await waitForActiveDocument((doc) => doc.id === hostDocId, "el documento original");
+  }
+}
+
+/** Referencia al canal de máscara de la capa activa. */
+const MASK_CHANNEL_REF = { _ref: "channel", _enum: "channel", _value: "mask" };
+
+/**
+ * Indica si la capa activa tiene máscara de usuario.
+ * @returns {Promise<boolean|null>} null si Photoshop no responde a la consulta.
+ */
+async function activeLayerHasMask() {
+  try {
+    const result = await batchPlay(
+      [
+        {
+          _obj: "get",
+          _target: [
+            { _property: "hasUserMask" },
+            { _ref: "layer", _enum: "ordinal", _value: "targetEnum" }
+          ]
+        }
+      ],
+      { modalBehavior: "execute", synchronousExecution: true }
+    );
+
+    if (!result || !result[0] || !("hasUserMask" in result[0])) return null;
+    return Boolean(result[0].hasUserMask);
+  } catch (error) {
+    console.warn("[HalfTonesMaker2] No se pudo consultar hasUserMask:", error);
+    return null;
+  }
+}
+
+/**
+ * Crea una máscara de capa en la capa activa.
+ *
+ * OJO: en el descriptor `at` debe ser una REFERENCIA (objeto), no un array.
+ * Enviarlo como array hace que Photoshop no cree la máscara de capa (o cree
+ * un canal alfa), el flujo "termina bien" y la trama nunca llega a la máscara.
+ *
+ * @param {"revealAll"|"revealSelection"|"hideAll"} revealMode
+ */
+async function createLayerMask(revealMode) {
+  await batchPlay(
+    [
+      {
+        _obj: "make",
+        new: { _class: "channel" },
+        at: { ...MASK_CHANNEL_REF },
+        using: { _enum: "userMaskEnabled", _value: revealMode }
+      }
+    ],
+    { modalBehavior: "execute" }
+  );
+}
+
+/** Deja el canal de la máscara como destino de edición. */
+async function selectMaskChannel() {
+  try {
+    await batchPlay(
+      [{ _obj: "select", _target: [{ ...MASK_CHANNEL_REF }], makeVisible: true }],
+      { modalBehavior: "execute" }
+    );
+  } catch (error) {
+    // Respaldo: el canal "target" es la máscara justo después de crearla.
+    console.warn("[HalfTonesMaker2] select mask directo falló, usando targetEnum:", error);
+    await batchPlay(
+      [
+        {
+          _obj: "select",
+          _target: [{ _ref: "channel", _enum: "ordinal", _value: "targetEnum" }],
+          makeVisible: true
+        }
+      ],
+      { modalBehavior: "execute" }
+    );
+  }
+}
+
+/** Vuelve al canal compuesto RGB (no deja la máscara "en edición"). */
+async function selectCompositeChannel() {
+  await batchPlay(
+    [
+      {
+        _obj: "select",
+        _target: [{ _ref: "channel", _enum: "channel", _value: "RGB" }],
+        makeVisible: false
+      }
+    ],
+    { modalBehavior: "execute" }
+  );
+}
+
+/**
+ * Crea la máscara en la capa activa (el Objeto Inteligente) y pega la trama
+ * copiada desde el contenido del Smart Object.
+ *
+ * @param {"revealAll"|"revealSelection"} revealMode
+ */
+async function pasteHalftoneToLayerMask(revealMode = "revealAll") {
+  const doc = photoshop.app.activeDocument;
+  if (!doc) {
+    throw new Error("No hay documento activo al crear la máscara.");
+  }
+  const layersBefore = doc.layers ? doc.layers.length : null;
+
+  await createLayerMask(revealMode);
+
+  // Verificación: si la máscara no existe, "seguir" sólo dejaría canales alfa
+  // sueltos y una capa sin efecto aparente. Se reintenta por si Photoshop
+  // actualiza el estado de la capa con un pequeño retardo.
+  let hasMask = await activeLayerHasMask();
+  for (let attempt = 0; hasMask === false && attempt < 4; attempt += 1) {
+    await delay(50);
+    hasMask = await activeLayerHasMask();
+  }
+
+  if (hasMask === false) {
+    throw new Error(
+      "Photoshop no creó la máscara de capa sobre el Objeto Inteligente; la trama no se puede aplicar."
+    );
+  }
+
+  await selectMaskChannel();
+
+  // Si el documento tenía una selección activa, el pegado iría recortado a
+  // ella y el resto de la máscara quedaría en blanco.
+  try {
+    await batchPlay(
+      [
+        {
+          _obj: "deselect",
+          _target: [{ _ref: "channel", _property: "selection" }]
+        }
+      ],
+      { modalBehavior: "execute" }
+    );
+  } catch (error) {
+    console.warn("[HalfTonesMaker2] No se pudo deseleccionar antes de pegar:", error);
+  }
+
+  // Pegar la trama dentro de la máscara.
+  await batchPlay(
+    [
+      {
+        _obj: "paste",
+        antiAlias: { _enum: "antiAliasType", _value: "antiAliasNone" },
+        as: { _class: "pixel" }
+      }
+    ],
+    { modalBehavior: "execute" }
+  );
+
+  // Guardia: si el pegado hubiera ido a la capa en vez de a la máscara, habría
+  // aparecido una capa nueva. Se elimina y se informa del problema real.
+  if (layersBefore !== null && doc.layers && doc.layers.length > layersBefore) {
+    try {
+      await batchPlay(
+        [{ _obj: "delete", _target: [{ _ref: "layer", _enum: "ordinal", _value: "targetEnum" }] }],
+        { modalBehavior: "execute" }
+      );
+    } catch (_) {
+      // Si no se puede deshacer el pegado, al menos se informa.
+    }
+    await selectCompositeChannel();
+    throw new Error(
+      "El pegado de la trama se aplicó a una capa nueva en lugar de a la máscara. Revisa el portapapeles de Windows."
+    );
+  }
+
+  await selectCompositeChannel();
+
+  console.log(`[HalfTonesMaker2] Trama pegada en la máscara (${revealMode}).`);
+}
+
+/**
+ * Crea una capa de relleno de color sólido en el documento actual.
+ * @param {{ red: number, green: number, blue: number }} color
+ */
+async function createSolidColorFillLayer(color) {
+  await batchPlay(
+    [
+      {
+        _obj: "make",
+        _target: [{ _ref: "contentLayer" }],
+        using: {
+          _obj: "contentLayer",
+          type: {
+            _obj: "solidColorLayer",
+            color: {
+              _obj: "RGBColor",
+              red: color.red,
+              green: color.green,
+              blue: color.blue
+            }
+          }
+        }
+      }
+    ],
+    { modalBehavior: "execute" }
+  );
+}
+
+/**
+ * Ejecuta el flujo completo no destructivo de HalfTonesMaker2 dentro de executeAsModal.
+ *
+ * @param {object} params
+ * @param {function} [onProgress]
+ */
+async function applyHalftones(params, onProgress) {
+  await photoshop.core.executeAsModal(
+    async (executionContext) => {
+      // El contexto se resuelve DENTRO del estado modal: entre el click y la
+      // ejecución el usuario (u otra acción) podría cambiar la capa activa.
+      const { docId, layerId: originalLayerId } = getActiveTargetContext();
+
+      const hostControl = executionContext.hostControl;
+      const suspensionId = await hostControl.suspendHistory({
+        documentID: docId,
+        name: "HalfTonesMaker2"
+      });
+
+      try {
+        if (onProgress) onProgress("Duplicando capa de forma no destructiva...");
+
+        // 1. Duplicar para Capa A (ángulo A) y convertir en Smart Object
+        const dupAId = await duplicateActiveLayer(`${params.angleA}`);
+        const smartAId = await convertActiveLayerToSmartObject();
+
+        // Volver a la capa original para duplicar Capa B (ángulo B)
+        await selectLayerById(originalLayerId, false);
+        const dupBId = await duplicateActiveLayer(`${params.angleB}`);
+        const smartBId = await convertActiveLayerToSmartObject();
+
+        // Evitar advertencias por variables no usadas si se desea auditar el orden
+        void dupAId;
+        void dupBId;
+
+        // 2. Procesar Capa B (ángulo B) y pegar la trama en su máscara
+        await renderHalftoneIntoSmartObject(docId, smartBId, params, params.angleB, onProgress);
+        await selectLayerById(smartBId, false);
+        await pasteHalftoneToLayerMask("revealAll");
+
+        // 3. Procesar Capa A (ángulo A) y pegar la trama en su máscara.
+        // Se usa revealAll y no revealSelection porque en el documento host no
+        // hay selección activa: el contenido final de la máscara lo pone el
+        // pegado de la trama, así que el modo inicial sólo debe ser predecible.
+        await renderHalftoneIntoSmartObject(docId, smartAId, params, params.angleA, onProgress);
+        await selectLayerById(smartAId, false);
+        await pasteHalftoneToLayerMask("revealAll");
+
+        // 4. Volver a capa original y crear relleno sólido opcional
+        await selectLayerById(originalLayerId, false);
+        if (params.includeFill) {
+          if (onProgress) onProgress("Creando capa de relleno sólido...");
+          await createSolidColorFillLayer(params.fillColor);
+        }
+
+        await hostControl.resumeHistory(suspensionId);
+      } catch (err) {
+        try {
+          // commit = false: si algo falló a mitad, se revierte el estado del
+          // documento en lugar de dejar capas duplicadas y máscaras a medias.
+          await hostControl.resumeHistory(suspensionId, false);
+        } catch (_) {
+          // Ignorar si ya se reanudó o el documento cerró
+        }
+        throw err;
+      }
+    },
+    { commandName: "HalfTonesMaker2" }
+  );
+}
+
+module.exports = {
+  applyHalftones
+};

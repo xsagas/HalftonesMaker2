@@ -1,0 +1,79 @@
+{
+  "manifestVersion": 5,
+  "id": "com.halftonesmaker2.ps.plugin",
+  "name": "HalfTonesMaker2",
+  "version": "1.0.0",
+  "main": "index.html",
+  "host": {
+    "app": "PS",
+    "minVersion": "26.0.0",
+    "data": {
+      "apiVersion": 2
+    }
+  },
+  "entrypoints": [
+    {
+      "type": "panel",
+      "id": "halftonesMaker2Panel",
+      "label": {
+        "default": "HalfTonesMaker2"
+      },
+      "minimumSize": {
+        "width": 260,
+        "height": 420
+      },
+      "maximumSize": {
+        "width": 600,
+        "height": 900
+      },
+      "preferredDockedSize": {
+        "width": 300,
+        "height": 560
+      },
+      "preferredFloatingSize": {
+        "width": 320,
+        "height": 600
+      },
+      "icons": [
+        {
+          "width": 24,
+          "height": 24,
+          "path": "icons/icon-dark.png",
+          "scale": [1, 2],
+          "theme": ["dark", "darkest"],
+          "species": ["generic"]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "path": "icons/icon-light.png",
+          "scale": [1, 2],
+          "theme": ["light", "lightest"],
+          "species": ["generic"]
+        }
+      ]
+    }
+  ],
+  "icons": [
+    {
+      "width": 24,
+      "height": 24,
+      "path": "icons/icon-dark.png",
+      "scale": [1, 2],
+      "theme": ["dark", "darkest"],
+      "species": ["pluginList"]
+    },
+    {
+      "width": 24,
+      "height": 24,
+      "path": "icons/icon-light.png",
+      "scale": [1, 2],
+      "theme": ["light", "lightest"],
+      "species": ["pluginList"]
+    }
+  ],
+  "requiredPermissions": {
+    "localFileSystem": "request",
+    "clipboard": "readAndWrite"
+  }
+}

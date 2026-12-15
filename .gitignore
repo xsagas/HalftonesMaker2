@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+
+# Packaged plugin artifacts
+*.zip
+*.ccx
+*.uxp
+
+# Logs
+*.log
+
+# OS metadata
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editors
+.vscode/
+.idea/
+
+# Local scratch
+tmp/
+temp/

@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HalfTonesMaker2</title>
+  <link rel="stylesheet" href="styles.css" />
+  
+</head>
+<body>
+  <div id="app" class="panel-container">
+    <header class="panel-header">
+      <sp-heading size="XS">HalfTonesMaker2</sp-heading>
+      <span id="status-badge" class="status-badge" role="status">Cargando…</span>
+    </header>
+
+    <main id="controls-form" class="panel-content">
+      <!-- Semitono (Bitmap Halftone Screen) -->
+      <section class="group">
+        <sp-label class="group-title">Trama de Semitono</sp-label>
+
+        <div class="field">
+          <div class="field-row">
+            <sp-label for="frequency-slider">Frecuencia (LPI)</sp-label>
+            <span id="frequency-value" class="value-readout">35</span>
+          </div>
+          <sp-slider
+            id="frequency-slider"
+            min="5"
+            max="150"
+            step="0.5"
+            value="35"
+          ></sp-slider>
+        </div>
+
+        <div class="field">
+          <div class="field-row">
+            <sp-label for="resolution-slider">Resolución (PPI)</sp-label>
+            <span id="resolution-value" class="value-readout">300</span>
+          </div>
+          <sp-slider
+            id="resolution-slider"
+            min="72"
+            max="600"
+            step="1"
+            value="300"
+          ></sp-slider>
+        </div>
+
+        <div class="field">
+          <sp-label for="shape-picker">Forma del punto</sp-label>
+          <sp-picker id="shape-picker" value="round">
+            <sp-menu slot="options">
+              <sp-menu-item value="round" selected>Redondo (Round)</sp-menu-item>
+              <sp-menu-item value="diamond">Diamante (Diamond)</sp-menu-item>
+              <sp-menu-item value="ellipse">Elipse (Ellipse)</sp-menu-item>
+              <sp-menu-item value="line">Línea (Line)</sp-menu-item>
+              <sp-menu-item value="square">Cuadrado (Square)</sp-menu-item>
+              <sp-menu-item value="cross">Cruz (Cross)</sp-menu-item>
+            </sp-menu>
+          </sp-picker>
+        </div>
+
+        <div class="field">
+          <div class="field-row">
+            <sp-label for="angle-a-slider">Ángulo Capa 1 (°)</sp-label>
+            <span id="angle-a-value" class="value-readout">22.5</span>
+          </div>
+          <sp-slider
+            id="angle-a-slider"
+            min="0"
+            max="180"
+            step="0.5"
+            value="22.5"
+          ></sp-slider>
+        </div>
+
+        <div class="field">
+          <div class="field-row">
+            <sp-label for="angle-b-slider">Ángulo Capa 2 (°)</sp-label>
+            <span id="angle-b-value" class="value-readout">90</span>
+          </div>
+          <sp-slider
+            id="angle-b-slider"
+            min="0"
+            max="180"
+            step="0.5"
+            value="90"
+          ></sp-slider>
+        </div>
+      </section>
+
+      <sp-divider size="S"></sp-divider>
+
+      <!-- Niveles de entrada y salida (Grayscale pre-trama) -->
+      <section class="group">
+        <sp-label class="group-title">Niveles (Pre-Semitono)</sp-label>
+
+        <div class="field-grid-2">
+          <div class="field">
+            <div class="field-row">
+              <sp-label for="input-shadow-slider">Ent. Sombras</sp-label>
+              <span id="input-shadow-value" class="value-readout">10</span>
+            </div>
+            <sp-slider
+              id="input-shadow-slider"
+              min="0"
+              max="255"
+              step="1"
+              value="10"
+            ></sp-slider>
+          </div>
+
+          <div class="field">
+            <div class="field-row">
+              <sp-label for="input-mid-slider">Ent. Medios</sp-label>
+              <span id="input-mid-value" class="value-readout">50</span>
+            </div>
+            <sp-slider
+              id="input-mid-slider"
+              min="0"
+              max="255"
+              step="1"
+              value="50"
+            ></sp-slider>
+          </div>
+        </div>
+
+        <div class="field-grid-2">
+          <div class="field">
+            <div class="field-row">
+              <sp-label for="output-min-slider">Sal. Mínima</sp-label>
+              <span id="output-min-value" class="value-readout">0</span>
+            </div>
+            <sp-slider
+              id="output-min-slider"
+              min="0"
+              max="255"
+              step="1"
+              value="0"
+            ></sp-slider>
+          </div>
+
+          <div class="field">
+            <div class="field-row">
+              <sp-label for="output-max-slider">Sal. Máxima</sp-label>
+              <span id="output-max-value" class="value-readout">200</span>
+            </div>
+            <sp-slider
+              id="output-max-slider"
+              min="0"
+              max="255"
+              step="1"
+              value="200"
+            ></sp-slider>
+          </div>
+        </div>
+      </section>
+
+      <sp-divider size="S"></sp-divider>
+
+      <!-- Capa de relleno sólido -->
+      <section class="group">
+        <sp-label class="group-title">Fondo / Relleno Sólido</sp-label>
+
+        <div class="field">
+          <sp-checkbox id="include-fill-checkbox" checked>
+            Crear capa de relleno sólido
+          </sp-checkbox>
+        </div>
+
+        <div class="field-grid-3">
+          <div class="field">
+            <div class="field-row">
+              <sp-label for="color-r-slider">R</sp-label>
+              <span id="color-r-value" class="value-readout">11</span>
+            </div>
+            <sp-slider id="color-r-slider" min="0" max="255" step="1" value="11"></sp-slider>
+          </div>
+          <div class="field">
+            <div class="field-row">
+              <sp-label for="color-g-slider">G</sp-label>
+              <span id="color-g-value" class="value-readout">10</span>
+            </div>
+            <sp-slider id="color-g-slider" min="0" max="255" step="1" value="10"></sp-slider>
+          </div>
+          <div class="field">
+            <div class="field-row">
+              <sp-label for="color-b-slider">B</sp-label>
+              <span id="color-b-value" class="value-readout">10</span>
+            </div>
+            <sp-slider id="color-b-slider" min="0" max="255" step="1" value="10"></sp-slider>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="panel-footer">
+      <sp-button id="reset-btn" variant="secondary" quiet>Restablecer</sp-button>
+      <sp-button id="apply-btn" variant="cta">Aplicar Semitonos</sp-button>
+    </footer>
+
+    <div id="loading-overlay" class="loading-overlay hidden" aria-hidden="true">
+      <sp-progress-circle indeterminate size="M"></sp-progress-circle>
+      <span id="loading-text">Procesando semitonos...</span>
+    </div>
+  </div>
+  <!-- UXP NO soporta ES modules: debe ser un script clásico (CommonJS + require) -->
+  <script src="main.js"></script>
+</body>
+</html>
