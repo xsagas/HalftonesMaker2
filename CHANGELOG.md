@@ -20,6 +20,9 @@ First public release of the plugin.
   rollback (`commit = false`) when any step fails.
 - Diagnostics: status badge, console logs, global error handlers and the
   `window.ht2Debug` helper.
+- Determinate progress bar (0–100 %) with the fixed title "Aplicando Semitonos...",
+  a percentage readout and the current step, driven by real milestones reported
+  from the engine.
 - Static validation scripts and a GitHub Actions workflow.
 
 ### Fixed

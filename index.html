@@ -204,8 +204,25 @@
     </footer>
 
     <div id="loading-overlay" class="loading-overlay hidden" aria-hidden="true">
-      <sp-progress-circle indeterminate size="M"></sp-progress-circle>
-      <span id="loading-text">Procesando semitonos...</span>
+      <div class="progress-panel">
+        <sp-label class="progress-title">Aplicando Semitonos...</sp-label>
+
+        <div
+          id="progress-track"
+          class="progress-track"
+          role="progressbar"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+        >
+          <div id="progress-fill" class="progress-fill"></div>
+        </div>
+
+        <div class="progress-meta">
+          <span id="loading-text" class="progress-step">Preparando...</span>
+          <span id="progress-percent" class="progress-percent">0%</span>
+        </div>
+      </div>
     </div>
   </div>
   <!-- UXP NO soporta ES modules: debe ser un script clásico (CommonJS + require) -->

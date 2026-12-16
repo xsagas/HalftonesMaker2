@@ -26,6 +26,9 @@ sin tocar la capa original.
   Bits, "¿Descartar la información de color?", "Perfil incrustado no coincide"
   ni "¿Guardar los cambios del Objeto Inteligente?". Los errores se muestran en
   línea dentro del panel.
+- **Barra de progreso**: al aplicar se muestra el título fijo "Aplicando
+  Semitonos...", una barra real de 0 a 100 % y el paso actual (abrir contenido,
+  convertir a grises, aplicar la trama, pegar la máscara, capa de relleno).
 - Interfaz en español, con widgets nativos Spectrum de UXP.
 
 ## Requisitos

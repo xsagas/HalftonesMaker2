@@ -146,10 +146,28 @@ async function restoreColorAlerts(previous) {
  * @param {number} smartLayerId
  * @param {object} params
  * @param {number} angle
- * @param {function} [onProgress]
+ * @param {function} [onProgress] Recibe (porcentaje 0–100, mensaje).
+ * @param {number} [basePercent] Porcentaje inicial de esta etapa.
+ * @param {number} [spanPercent] Porcentaje que consume esta etapa.
  */
-async function renderHalftoneIntoSmartObject(hostDocId, smartLayerId, params, angle, onProgress) {
-  if (onProgress) onProgress(`Generando trama (${angle}°) en Objeto Inteligente...`);
+async function renderHalftoneIntoSmartObject(
+  hostDocId,
+  smartLayerId,
+  params,
+  angle,
+  onProgress,
+  basePercent = 0,
+  spanPercent = 26
+) {
+  // `fraction` va de 0 a 1 dentro de esta etapa; así el llamador decide qué
+  // tramo de la barra consume cada trama (Capa B / Capa A).
+  const report = (fraction, message) => {
+    if (typeof onProgress !== "function") return;
+    const percent = basePercent + Math.max(0, Math.min(1, fraction)) * spanPercent;
+    onProgress(percent, message);
+  };
+
+  report(0, `Abriendo trama (${angle}°)...`);
 
   await selectLayerById(smartLayerId, false);
 
@@ -171,6 +189,8 @@ async function renderHalftoneIntoSmartObject(hostDocId, smartLayerId, params, an
     "el contenido del Objeto Inteligente"
   );
   const smartDocId = smartDoc.id;
+
+  report(0.2, `Convirtiendo a grises (${angle}°)...`);
 
   let renderError = null;
 
@@ -201,6 +221,8 @@ async function renderHalftoneIntoSmartObject(hostDocId, smartLayerId, params, an
       { modalBehavior: "execute" }
     );
 
+    report(0.45, `Aplicando trama de semitono (${angle}°)...`);
+
     // Convertir a Bitmap con pantalla de semitono
     await play(
       [
@@ -228,6 +250,8 @@ async function renderHalftoneIntoSmartObject(hostDocId, smartLayerId, params, an
       ],
       { modalBehavior: "execute" }
     );
+
+    report(0.9, `Copiando trama (${angle}°)...`);
   } catch (error) {
     renderError = error;
   }
@@ -262,6 +286,8 @@ async function renderHalftoneIntoSmartObject(hostDocId, smartLayerId, params, an
   }
 
   if (renderError) throw renderError;
+
+  report(1, `Trama ${angle}° lista.`);
 }
 
 /** Referencia al canal de máscara de la capa activa. */
@@ -471,6 +497,14 @@ async function createSolidColorFillLayer(color) {
  * @param {function} [onProgress]
  */
 async function applyHalftones(params, onProgress) {
+  const report = (percent, message) => {
+    if (typeof onProgress !== "function") return;
+    const value = Math.max(0, Math.min(100, percent));
+    onProgress(value, message);
+  };
+
+  report(0, "Preparando...");
+
   await photoshop.core.executeAsModal(
     async (executionContext) => {
       // El contexto se resuelve DENTRO del estado modal: entre el click y la
@@ -483,6 +517,7 @@ async function applyHalftones(params, onProgress) {
       // aparece al abrir el contenido del Objeto Inteligente depende de
       // Editar > Configuración de color, no de dialogOptions. Se apaga sólo
       // durante este proceso y se restaura en el finally.
+      report(3, "Desactivando avisos de color...");
       const previousColorAlerts = await muteColorAlerts();
 
       try {
@@ -492,7 +527,7 @@ async function applyHalftones(params, onProgress) {
         });
 
         try {
-          if (onProgress) onProgress("Duplicando capa de forma no destructiva...");
+          report(6, "Duplicando capa de forma no destructiva...");
 
           // 1. Duplicar para Capa A (ángulo A) y convertir en Smart Object
           const dupAId = await duplicateActiveLayer(`${params.angleA}`);
@@ -507,8 +542,19 @@ async function applyHalftones(params, onProgress) {
           void dupAId;
           void dupBId;
 
+          report(12, "Preparando tramas...");
+
           // 2. Procesar Capa B (ángulo B) y pegar la trama en su máscara
-          await renderHalftoneIntoSmartObject(docId, smartBId, params, params.angleB, onProgress);
+          await renderHalftoneIntoSmartObject(
+            docId,
+            smartBId,
+            params,
+            params.angleB,
+            onProgress,
+            12,
+            38
+          );
+          report(52, `Aplicando máscara (${params.angleB}°)...`);
           await selectLayerById(smartBId, false);
           await pasteHalftoneToLayerMask("revealAll");
 
@@ -516,17 +562,27 @@ async function applyHalftones(params, onProgress) {
           // Se usa revealAll y no revealSelection porque en el documento host no
           // hay selección activa: el contenido final de la máscara lo pone el
           // pegado de la trama, así que el modo inicial sólo debe ser predecible.
-          await renderHalftoneIntoSmartObject(docId, smartAId, params, params.angleA, onProgress);
+          await renderHalftoneIntoSmartObject(
+            docId,
+            smartAId,
+            params,
+            params.angleA,
+            onProgress,
+            56,
+            38
+          );
+          report(95, `Aplicando máscara (${params.angleA}°)...`);
           await selectLayerById(smartAId, false);
           await pasteHalftoneToLayerMask("revealAll");
 
           // 4. Volver a capa original y crear relleno sólido opcional
           await selectLayerById(originalLayerId, false);
           if (params.includeFill) {
-            if (onProgress) onProgress("Creando capa de relleno sólido...");
+            report(97, "Creando capa de relleno sólido...");
             await createSolidColorFillLayer(params.fillColor);
           }
 
+          report(99, "Finalizando...");
           await hostControl.resumeHistory(suspensionId);
         } catch (err) {
           try {
@@ -544,6 +600,8 @@ async function applyHalftones(params, onProgress) {
     },
     { commandName: "HalfTonesMaker2" }
   );
+
+  report(100, "Completado.");
 }
 
 module.exports = {

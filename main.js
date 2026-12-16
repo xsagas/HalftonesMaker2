@@ -112,14 +112,18 @@ async function handleApply(params) {
 
   busy = true;
   ui.clearMessage();
-  ui.setLocked(true, "Iniciando proceso...");
+  ui.setProgress(0, "Preparando...");
+  ui.setLocked(true, "Aplicando Semitonos...");
   ui.setStatus("Procesando");
 
   try {
-    await applyHalftones(params, (stepMessage) => {
-      ui.setLocked(true, stepMessage);
+    await applyHalftones(params, (percent, message) => {
+      ui.setProgress(percent, message);
     });
+    ui.setProgress(100, "Completado");
     ui.setStatus("Completado");
+    // Deja visible el 100 % un instante antes de retirar el overlay.
+    await new Promise((resolve) => setTimeout(resolve, 350));
   } catch (error) {
     console.error("[HalfTonesMaker2] Error:", error);
     ui.setStatus("Error");

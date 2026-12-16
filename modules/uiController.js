@@ -332,7 +332,7 @@ class UIController {
    * @param {boolean} locked
    * @param {string} [message]
    */
-  setLocked(locked, message = "Procesando semitonos...") {
+  setLocked(locked, message = "Preparando...") {
     toggleClass(byId("controls-form"), "is-locked", locked);
     toggleClass(document.querySelector(".panel-footer"), "is-locked", locked);
 
@@ -351,6 +351,50 @@ class UIController {
 
     const text = byId("loading-text");
     if (text && message) text.textContent = message;
+  }
+
+  /**
+   * Actualiza la barra de progreso (0–100 %) y el paso actual.
+   * @param {number} percent
+   * @param {string} [message]
+   */
+  setProgress(percent, message) {
+    const parsed = Number(percent);
+    const value = Number.isFinite(parsed)
+      ? Math.max(0, Math.min(100, Math.round(parsed)))
+      : 0;
+
+    const fill = byId("progress-fill");
+    if (fill) {
+      try {
+        fill.style.width = `${value}%`;
+      } catch (_) {
+        // UXP no soporta style en algunos widgets; el porcentaje sigue visible.
+      }
+      toggleClass(fill, "is-complete", value >= 100);
+    }
+
+    const track = byId("progress-track");
+    if (track) {
+      try {
+        track.setAttribute("aria-valuenow", String(value));
+      } catch (_) {
+        // Atributo informativo.
+      }
+    }
+
+    const readout = byId("progress-percent");
+    if (readout) readout.textContent = `${value}%`;
+
+    if (message) {
+      const step = byId("loading-text");
+      if (step) step.textContent = message;
+    }
+  }
+
+  /** Reinicia la barra al 0 %. */
+  resetProgress(message = "Preparando...") {
+    this.setProgress(0, message);
   }
 
   /**

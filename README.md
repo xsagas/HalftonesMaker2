@@ -25,6 +25,9 @@ original layer untouched.
   and restored afterwards. The Mode/Bitmap prompts, "Discard color
   information?", "Embedded Profile Mismatch" and "Save changes to the Smart
   Object?" never open. Errors are shown inline in the panel.
+- **Progress bar**: while applying, the panel shows a fixed "Aplicando Semitonos..."
+  title, a real 0–100 % bar and the current step (opening content, converting to
+  grayscale, applying the halftone screen, pasting the mask, fill layer).
 - Spanish UI, built with native Spectrum UXP widgets.
 
 ## Requirements
