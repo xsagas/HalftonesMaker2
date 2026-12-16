@@ -41,6 +41,103 @@ async function waitForActiveDocument(predicate, description, timeoutMs = 3000) {
   }
 }
 
+/** Propiedades de "Color Settings" que controlan las confirmaciones. */
+const COLOR_ALERT_KEYS = ["askMismatchOpening", "askMismatchPasting", "askMissing"];
+
+/** Referencia a los ajustes de color de la aplicación. */
+const COLOR_SETTINGS_TARGET = [
+  { _property: "colorSettings", _ref: "property" },
+  { _ref: "application" }
+];
+
+/**
+ * Lee las confirmaciones de gestión de color activas.
+ *
+ * El diálogo "Embedded Profile Mismatch" que aparece al abrir el contenido de
+ * un Objeto Inteligente NO depende de `dialogOptions` (que ya va en "silent"):
+ * depende de Editar > Configuración de color. Por eso hay que leer estos
+ * indicadores y apagarlos mientras dura el proceso.
+ *
+ * @returns {Promise<object|null>} null si Photoshop no devuelve el descriptor.
+ */
+async function readColorAlerts() {
+  try {
+    const result = await play(
+      [{ _obj: "get", _target: COLOR_SETTINGS_TARGET }],
+      { modalBehavior: "execute" }
+    );
+
+    const payload = result && result[0];
+    const settings = (payload && payload.colorSettings) || payload;
+    if (!settings || typeof settings !== "object") return null;
+
+    const snapshot = {};
+    for (const key of COLOR_ALERT_KEYS) {
+      if (typeof settings[key] === "boolean") snapshot[key] = settings[key];
+    }
+    return Object.keys(snapshot).length > 0 ? snapshot : null;
+  } catch (error) {
+    console.warn("[HalfTonesMaker2] No se pudieron leer los ajustes de color:", error);
+    return null;
+  }
+}
+
+/**
+ * Escribe los indicadores indicados en "Color Settings".
+ * @param {object} flags
+ */
+async function writeColorAlerts(flags) {
+  await play(
+    [
+      {
+        _obj: "set",
+        _target: COLOR_SETTINGS_TARGET,
+        to: { _obj: "colorSettings", ...flags }
+      }
+    ],
+    { modalBehavior: "execute" }
+  );
+}
+
+/**
+ * Desactiva temporalmente las confirmaciones de gestión de color.
+ *
+ * Se usan los valores por defecto de las políticas (preservar/convertir) pero
+ * sin preguntar. Si no se pueden leer los valores actuales NO se toca nada,
+ * para no dejarle al usuario una configuración modificada.
+ *
+ * @returns {Promise<object|null>} estado previo, o null si no se modificó.
+ */
+async function muteColorAlerts() {
+  const previous = await readColorAlerts();
+  if (!previous) return null;
+
+  const muted = {};
+  for (const key of Object.keys(previous)) muted[key] = false;
+
+  try {
+    await writeColorAlerts(muted);
+    return previous;
+  } catch (error) {
+    console.warn("[HalfTonesMaker2] No se pudieron silenciar los avisos de color:", error);
+    return null;
+  }
+}
+
+/**
+ * Restaura las confirmaciones de gestión de color previas.
+ * @param {object|null} previous
+ */
+async function restoreColorAlerts(previous) {
+  if (!previous) return;
+
+  try {
+    await writeColorAlerts(previous);
+  } catch (error) {
+    console.warn("[HalfTonesMaker2] No se pudieron restaurar los avisos de color:", error);
+  }
+}
+
 /**
  * Procesa una capa Objeto Inteligente: abre su contenido, aplica Escala de Grises,
  * Niveles y Mapa de Bits (Halftone Screen), copia el resultado y cierra el Smart Object.
@@ -381,57 +478,68 @@ async function applyHalftones(params, onProgress) {
       const { docId, layerId: originalLayerId } = getActiveTargetContext();
 
       const hostControl = executionContext.hostControl;
-      const suspensionId = await hostControl.suspendHistory({
-        documentID: docId,
-        name: "HalfTonesMaker2"
-      });
+
+      // El diálogo de perfil incrustado ("Embedded Profile Mismatch") que
+      // aparece al abrir el contenido del Objeto Inteligente depende de
+      // Editar > Configuración de color, no de dialogOptions. Se apaga sólo
+      // durante este proceso y se restaura en el finally.
+      const previousColorAlerts = await muteColorAlerts();
 
       try {
-        if (onProgress) onProgress("Duplicando capa de forma no destructiva...");
+        const suspensionId = await hostControl.suspendHistory({
+          documentID: docId,
+          name: "HalfTonesMaker2"
+        });
 
-        // 1. Duplicar para Capa A (ángulo A) y convertir en Smart Object
-        const dupAId = await duplicateActiveLayer(`${params.angleA}`);
-        const smartAId = await convertActiveLayerToSmartObject();
-
-        // Volver a la capa original para duplicar Capa B (ángulo B)
-        await selectLayerById(originalLayerId, false);
-        const dupBId = await duplicateActiveLayer(`${params.angleB}`);
-        const smartBId = await convertActiveLayerToSmartObject();
-
-        // Evitar advertencias por variables no usadas si se desea auditar el orden
-        void dupAId;
-        void dupBId;
-
-        // 2. Procesar Capa B (ángulo B) y pegar la trama en su máscara
-        await renderHalftoneIntoSmartObject(docId, smartBId, params, params.angleB, onProgress);
-        await selectLayerById(smartBId, false);
-        await pasteHalftoneToLayerMask("revealAll");
-
-        // 3. Procesar Capa A (ángulo A) y pegar la trama en su máscara.
-        // Se usa revealAll y no revealSelection porque en el documento host no
-        // hay selección activa: el contenido final de la máscara lo pone el
-        // pegado de la trama, así que el modo inicial sólo debe ser predecible.
-        await renderHalftoneIntoSmartObject(docId, smartAId, params, params.angleA, onProgress);
-        await selectLayerById(smartAId, false);
-        await pasteHalftoneToLayerMask("revealAll");
-
-        // 4. Volver a capa original y crear relleno sólido opcional
-        await selectLayerById(originalLayerId, false);
-        if (params.includeFill) {
-          if (onProgress) onProgress("Creando capa de relleno sólido...");
-          await createSolidColorFillLayer(params.fillColor);
-        }
-
-        await hostControl.resumeHistory(suspensionId);
-      } catch (err) {
         try {
-          // commit = false: si algo falló a mitad, se revierte el estado del
-          // documento en lugar de dejar capas duplicadas y máscaras a medias.
-          await hostControl.resumeHistory(suspensionId, false);
-        } catch (_) {
-          // Ignorar si ya se reanudó o el documento cerró
+          if (onProgress) onProgress("Duplicando capa de forma no destructiva...");
+
+          // 1. Duplicar para Capa A (ángulo A) y convertir en Smart Object
+          const dupAId = await duplicateActiveLayer(`${params.angleA}`);
+          const smartAId = await convertActiveLayerToSmartObject();
+
+          // Volver a la capa original para duplicar Capa B (ángulo B)
+          await selectLayerById(originalLayerId, false);
+          const dupBId = await duplicateActiveLayer(`${params.angleB}`);
+          const smartBId = await convertActiveLayerToSmartObject();
+
+          // Evitar advertencias por variables no usadas si se desea auditar el orden
+          void dupAId;
+          void dupBId;
+
+          // 2. Procesar Capa B (ángulo B) y pegar la trama en su máscara
+          await renderHalftoneIntoSmartObject(docId, smartBId, params, params.angleB, onProgress);
+          await selectLayerById(smartBId, false);
+          await pasteHalftoneToLayerMask("revealAll");
+
+          // 3. Procesar Capa A (ángulo A) y pegar la trama en su máscara.
+          // Se usa revealAll y no revealSelection porque en el documento host no
+          // hay selección activa: el contenido final de la máscara lo pone el
+          // pegado de la trama, así que el modo inicial sólo debe ser predecible.
+          await renderHalftoneIntoSmartObject(docId, smartAId, params, params.angleA, onProgress);
+          await selectLayerById(smartAId, false);
+          await pasteHalftoneToLayerMask("revealAll");
+
+          // 4. Volver a capa original y crear relleno sólido opcional
+          await selectLayerById(originalLayerId, false);
+          if (params.includeFill) {
+            if (onProgress) onProgress("Creando capa de relleno sólido...");
+            await createSolidColorFillLayer(params.fillColor);
+          }
+
+          await hostControl.resumeHistory(suspensionId);
+        } catch (err) {
+          try {
+            // commit = false: si algo falló a mitad, se revierte el estado del
+            // documento en lugar de dejar capas duplicadas y máscaras a medias.
+            await hostControl.resumeHistory(suspensionId, false);
+          } catch (_) {
+            // Ignorar si ya se reanudó o el documento cerró
+          }
+          throw err;
         }
-        throw err;
+      } finally {
+        await restoreColorAlerts(previousColorAlerts);
       }
     },
     { commandName: "HalfTonesMaker2" }

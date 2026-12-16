@@ -20,9 +20,11 @@ original layer untouched.
 - Runs inside `executeAsModal` with history suspension: if any step fails, the
   document is rolled back instead of being left half-processed.
 - **No native dialogs**: every command is sent with `_options.dialogOptions =
-  "silent"`, so the Mode/Bitmap prompts, "Discard color information?" and
-  "Save changes to the Smart Object?" never open. Errors are shown inline in
-  the panel.
+  "silent"`, and the color-management confirmations (`askMismatchOpening`,
+  `askMismatchPasting`, `askMissing`) are disabled only while the plugin runs
+  and restored afterwards. The Mode/Bitmap prompts, "Discard color
+  information?", "Embedded Profile Mismatch" and "Save changes to the Smart
+  Object?" never open. Errors are shown inline in the panel.
 - Spanish UI, built with native Spectrum UXP widgets.
 
 ## Requirements
@@ -138,6 +140,9 @@ See [CHANGELOG.md](CHANGELOG.md) for the release history.
   size for the mask paste to cover the whole mask.
 - Halftone Screen requires Bitmap mode, so the Smart Object content is flattened
   internally (the host document and the original layer remain untouched).
+- Color-management prompts are disabled temporarily during the run and restored
+  on both success and error paths. If Photoshop crashes mid-run, check
+  **Edit → Color Settings** and re-enable "Ask When Opening" if needed.
 
 ## License
 

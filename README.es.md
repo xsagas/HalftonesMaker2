@@ -20,9 +20,12 @@ sin tocar la capa original.
 - Todo se ejecuta dentro de `executeAsModal` con historial suspendido: si un paso
   falla, el documento se revierte en lugar de quedar a medias.
 - **Sin diálogos nativos**: cada comando se envía con `_options.dialogOptions =
-  "silent"`, así nunca aparecen las ventanas de Mapa de Bits, "¿Descartar la
-  información de color?" ni "¿Guardar los cambios del Objeto Inteligente?".
-  Los errores se muestran en línea dentro del panel.
+  "silent"`, y las confirmaciones de gestión de color (`askMismatchOpening`,
+  `askMismatchPasting`, `askMissing`) se desactivan sólo mientras corre el
+  plugin y se restauran al terminar. Así nunca aparecen las ventanas de Mapa de
+  Bits, "¿Descartar la información de color?", "Perfil incrustado no coincide"
+  ni "¿Guardar los cambios del Objeto Inteligente?". Los errores se muestran en
+  línea dentro del panel.
 - Interfaz en español, con widgets nativos Spectrum de UXP.
 
 ## Requisitos
@@ -140,6 +143,10 @@ pull request. Consulta [CHANGELOG.md](CHANGELOG.md) para el historial de version
 - Pantalla de Semitono exige el modo Mapa de Bits, así que el contenido del
   Objeto Inteligente se acopla internamente (el documento host y la capa
   original no se modifican).
+- Las confirmaciones de gestión de color se desactivan temporalmente durante la
+  ejecución y se restauran tanto si termina bien como si falla. Si Photoshop se
+  cierra de golpe a mitad del proceso, revisa **Editar → Configuración de color**
+  y vuelve a marcar "Preguntar al abrir" si hace falta.
 
 ## Licencia
 

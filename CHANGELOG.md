@@ -61,6 +61,12 @@ First public release of the plugin.
 - Panel errors were reported with `core.showAlert` (a modal window). They are now
   rendered inline below the header (`#status-message`), so the plugin never
   steals focus from Photoshop.
+- The **embedded-profile mismatch** dialog still appeared when opening the Smart
+  Object content, because `dialogOptions` does not control color management
+  prompts. The plugin now disables `askMismatchOpening`, `askMismatchPasting` and
+  `askMissing` in Color Settings for the duration of the run and restores the
+  previous values in a `finally` block (it does not touch them if the current
+  values cannot be read).
 
 ### Known limitations
 
