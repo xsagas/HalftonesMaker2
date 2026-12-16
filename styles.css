@@ -76,6 +76,29 @@ body {
   white-space: nowrap;
 }
 
+/* Avisos en línea: sustituyen a los diálogos nativos (core.showAlert). */
+.status-message {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 8px 14px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ht-text);
+  background-color: rgba(224, 82, 82, 0.16);
+  border-top: 1px solid rgba(224, 82, 82, 0.5);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.status-message.is-info {
+  background-color: rgba(38, 128, 235, 0.16);
+  border-top-color: rgba(38, 128, 235, 0.5);
+}
+
+.status-message.hidden {
+  display: none;
+}
+
 /* Área desplazable de controles */
 .panel-content {
   flex: 1 1 auto;

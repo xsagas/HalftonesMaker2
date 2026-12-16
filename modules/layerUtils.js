@@ -8,6 +8,34 @@ const photoshop = require("photoshop");
 const { batchPlay } = photoshop.action;
 
 /**
+ * Ejecuta batchPlay sin abrir NINGUNA ventana nativa de Photoshop.
+ *
+ * `dialogOptions: "silent"` es el modo más estricto (y el que documenta Adobe):
+ * si un comando necesitara parámetros extra o quisiera confirmar algo
+ * ("¿Descartar la información de color?" al pasar a Escala de Grises, el
+ * diálogo de Mapa de Bits, "¿Guardar los cambios del Objeto Inteligente?"...)
+ * Photoshop devuelve un error de scripting en lugar de mostrar la ventana.
+ * El panel pinta ese error en línea; nunca se abre un diálogo modal.
+ *
+ * `suppressProgressBar` evita además las barras de progreso flotantes.
+ *
+ * @param {object[]} descriptors
+ * @param {object} [options]
+ */
+function play(descriptors, options = {}) {
+  const prepared = descriptors.map((descriptor) => ({
+    ...descriptor,
+    _options: {
+      dialogOptions: "silent",
+      suppressProgressBar: true,
+      ...(descriptor._options || {})
+    }
+  }));
+
+  return batchPlay(prepared, { modalBehavior: "execute", ...options });
+}
+
+/**
  * Obtiene y valida el documento activo y la capa objetivo actual.
  * @returns {{ doc: object, activeLayer: object, docId: number, layerId: number }}
  */
@@ -44,7 +72,7 @@ function getActiveTargetContext() {
  * @param {boolean} [makeVisible=false]
  */
 async function selectLayerById(layerId, makeVisible = false) {
-  await batchPlay(
+  await play(
     [
       {
         _obj: "select",
@@ -62,7 +90,7 @@ async function selectLayerById(layerId, makeVisible = false) {
  * @returns {Promise<number>}
  */
 async function duplicateActiveLayer(newName) {
-  const result = await batchPlay(
+  const result = await play(
     [
       {
         _obj: "duplicate",
@@ -86,7 +114,7 @@ async function duplicateActiveLayer(newName) {
  * @returns {Promise<number>}
  */
 async function convertActiveLayerToSmartObject() {
-  await batchPlay(
+  await play(
     [
       {
         _obj: "newPlacedLayer"
@@ -103,6 +131,7 @@ async function convertActiveLayerToSmartObject() {
 }
 
 module.exports = {
+  play,
   getActiveTargetContext,
   selectLayerById,
   duplicateActiveLayer,

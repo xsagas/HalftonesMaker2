@@ -5,8 +5,8 @@
  */
 
 const photoshop = require("photoshop");
-const { batchPlay } = photoshop.action;
 const {
+  play,
   getActiveTargetContext,
   selectLayerById,
   duplicateActiveLayer,
@@ -57,7 +57,7 @@ async function renderHalftoneIntoSmartObject(hostDocId, smartLayerId, params, an
   await selectLayerById(smartLayerId, false);
 
   // Abrir contenido del Objeto Inteligente
-  await batchPlay(
+  await play(
     [
       {
         _obj: "placedLayerEditContents",
@@ -75,9 +75,12 @@ async function renderHalftoneIntoSmartObject(hostDocId, smartLayerId, params, an
   );
   const smartDocId = smartDoc.id;
 
+  let renderError = null;
+
   try {
-    // Convertir a escala de grises y aplicar niveles
-    await batchPlay(
+    // Convertir a escala de grises y aplicar niveles. El diálogo
+    // "¿Descartar la información de color?" no aparece: play() lo silencia.
+    await play(
       [
         {
           _obj: "convertMode",
@@ -102,7 +105,7 @@ async function renderHalftoneIntoSmartObject(hostDocId, smartLayerId, params, an
     );
 
     // Convertir a Bitmap con pantalla de semitono
-    await batchPlay(
+    await play(
       [
         {
           _obj: "convertMode",
@@ -128,24 +131,40 @@ async function renderHalftoneIntoSmartObject(hostDocId, smartLayerId, params, an
       ],
       { modalBehavior: "execute" }
     );
-  } finally {
-    // Cerrar documento del Objeto Inteligente sin guardar cambios
-    await batchPlay(
+  } catch (error) {
+    renderError = error;
+  }
+
+  // Cerrar SIEMPRE el contenido del Objeto Inteligente, sin guardar y sin
+  // diálogos. Se omite `forceNotify` a propósito: no necesitamos la
+  // notificación de cierre y así Photoshop no tiene motivo para preguntar
+  // "¿Guardar los cambios del Objeto Inteligente?".
+  try {
+    await play(
       [
         {
           _obj: "close",
           documentID: smartDocId,
-          saving: { _enum: "yesNo", _value: "no" },
-          forceNotify: true
+          saving: { _enum: "yesNo", _value: "no" }
         }
       ],
       { modalBehavior: "execute" }
     );
-
-    // Al cerrar el contenido, Photoshop vuelve al documento host: sin esta
-    // espera, la máscara podría crearse en el documento equivocado.
-    await waitForActiveDocument((doc) => doc.id === hostDocId, "el documento original");
+  } catch (error) {
+    console.error("[HalfTonesMaker2] No se pudo cerrar el contenido del Objeto Inteligente:", error);
+    if (!renderError) renderError = error;
   }
+
+  // Al cerrar el contenido, Photoshop vuelve al documento host: sin esta
+  // espera, la máscara podría crearse en el documento equivocado.
+  try {
+    await waitForActiveDocument((doc) => doc.id === hostDocId, "el documento original");
+  } catch (error) {
+    console.error("[HalfTonesMaker2] No se pudo volver al documento original:", error);
+    if (!renderError) renderError = error;
+  }
+
+  if (renderError) throw renderError;
 }
 
 /** Referencia al canal de máscara de la capa activa. */
@@ -157,7 +176,7 @@ const MASK_CHANNEL_REF = { _ref: "channel", _enum: "channel", _value: "mask" };
  */
 async function activeLayerHasMask() {
   try {
-    const result = await batchPlay(
+    const result = await play(
       [
         {
           _obj: "get",
@@ -188,7 +207,7 @@ async function activeLayerHasMask() {
  * @param {"revealAll"|"revealSelection"|"hideAll"} revealMode
  */
 async function createLayerMask(revealMode) {
-  await batchPlay(
+  await play(
     [
       {
         _obj: "make",
@@ -204,14 +223,14 @@ async function createLayerMask(revealMode) {
 /** Deja el canal de la máscara como destino de edición. */
 async function selectMaskChannel() {
   try {
-    await batchPlay(
+    await play(
       [{ _obj: "select", _target: [{ ...MASK_CHANNEL_REF }], makeVisible: true }],
       { modalBehavior: "execute" }
     );
   } catch (error) {
     // Respaldo: el canal "target" es la máscara justo después de crearla.
     console.warn("[HalfTonesMaker2] select mask directo falló, usando targetEnum:", error);
-    await batchPlay(
+    await play(
       [
         {
           _obj: "select",
@@ -226,7 +245,7 @@ async function selectMaskChannel() {
 
 /** Vuelve al canal compuesto RGB (no deja la máscara "en edición"). */
 async function selectCompositeChannel() {
-  await batchPlay(
+  await play(
     [
       {
         _obj: "select",
@@ -273,7 +292,7 @@ async function pasteHalftoneToLayerMask(revealMode = "revealAll") {
   // Si el documento tenía una selección activa, el pegado iría recortado a
   // ella y el resto de la máscara quedaría en blanco.
   try {
-    await batchPlay(
+    await play(
       [
         {
           _obj: "deselect",
@@ -287,7 +306,7 @@ async function pasteHalftoneToLayerMask(revealMode = "revealAll") {
   }
 
   // Pegar la trama dentro de la máscara.
-  await batchPlay(
+  await play(
     [
       {
         _obj: "paste",
@@ -302,7 +321,7 @@ async function pasteHalftoneToLayerMask(revealMode = "revealAll") {
   // aparecido una capa nueva. Se elimina y se informa del problema real.
   if (layersBefore !== null && doc.layers && doc.layers.length > layersBefore) {
     try {
-      await batchPlay(
+      await play(
         [{ _obj: "delete", _target: [{ _ref: "layer", _enum: "ordinal", _value: "targetEnum" }] }],
         { modalBehavior: "execute" }
       );
@@ -325,7 +344,7 @@ async function pasteHalftoneToLayerMask(revealMode = "revealAll") {
  * @param {{ red: number, green: number, blue: number }} color
  */
 async function createSolidColorFillLayer(color) {
-  await batchPlay(
+  await play(
     [
       {
         _obj: "make",

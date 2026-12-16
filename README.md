@@ -19,6 +19,10 @@ original layer untouched.
 - Optional **solid color fill** layer behind the halftone layers.
 - Runs inside `executeAsModal` with history suspension: if any step fails, the
   document is rolled back instead of being left half-processed.
+- **No native dialogs**: every command is sent with `_options.dialogOptions =
+  "silent"`, so the Mode/Bitmap prompts, "Discard color information?" and
+  "Save changes to the Smart Object?" never open. Errors are shown inline in
+  the panel.
 - Spanish UI, built with native Spectrum UXP widgets.
 
 ## Requirements
@@ -117,6 +121,11 @@ See [CHANGELOG.md](CHANGELOG.md) for the release history.
   inspect `ht2Debug.booted` / `ht2Debug.loadError`.
 - "No hay ningún documento abierto en Photoshop." means the panel was applied
   without an active document.
+- Errors never open a modal dialog: they appear as a red line under the panel
+  header (and in the UXP Developer Tool console).
+- If a command would require a native prompt (for example the Bitmap dialog),
+  Photoshop returns a scripting error instead of showing the window; the panel
+  displays that error inline.
 - If Photoshop reports that the layer mask could not be created, check that the
   selected layer is a regular pixel layer and that its Smart Object content is
   editable (not a linked/unsupported asset).

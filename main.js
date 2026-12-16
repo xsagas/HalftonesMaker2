@@ -22,8 +22,8 @@
  *     controles del panel (initPanel es idempotente).
  *  3. Mostrar el estado real en la cabecera: el badge arranca en "Cargando…"
  *     (ver index.html) y sólo pasa a "Listo" cuando el cableado funcionó.
- *  4. Nunca fallar en silencio: los errores se registran en consola y, si es
- *     posible, se avisa al usuario con un diálogo.
+ *  4. Nunca fallar en silencio y nunca abrir diálogos: los errores se registran
+ *     en consola y se muestran en línea, bajo la cabecera del panel.
  */
 
 // Esta primera línea es el diagnóstico más útil: si no aparece en la consola
@@ -71,16 +71,32 @@ function getController() {
 }
 
 /**
- * Muestra un mensaje al usuario.
- * `core.showAlert` recibe un objeto { message }, no un string.
+ * Pinta un mensaje en línea bajo la cabecera del panel.
+ *
+ * El plugin NO usa `core.showAlert`: ningún aviso debe abrir una ventana modal
+ * que le robe el foco a Photoshop. Esta función escribe directamente en el DOM,
+ * así que funciona incluso cuando los módulos no se pudieron cargar.
+ *
+ * @param {string} text
  */
-async function showAlert(message) {
-  try {
-    const photoshop = require("photoshop");
-    await photoshop.core.showAlert({ message: String(message) });
-  } catch (error) {
-    console.error("[HalfTonesMaker2] No se pudo mostrar el diálogo:", error);
+function setMessageText(text) {
+  const box = document.getElementById("status-message");
+  if (!box) return;
+
+  const message = text == null ? "" : String(text);
+  box.textContent = message;
+
+  if (box.classList) {
+    if (message) box.classList.remove("hidden");
+    else box.classList.add("hidden");
   }
+}
+
+/** Texto legible para cualquier valor lanzado como error. */
+function errorText(value) {
+  if (!value) return "Error desconocido.";
+  if (value.message) return String(value.message);
+  return String(value);
 }
 
 /** Flujo de "Aplicar Semitonos". */
@@ -90,11 +106,12 @@ async function handleApply(params) {
 
   if (typeof applyHalftones !== "function") {
     ui.setStatus("Error");
-    await showAlert("Los módulos del plugin no se cargaron. Recarga el plugin desde UXP Developer Tool.");
+    ui.setMessage("Los módulos del plugin no se cargaron. Recarga el plugin desde UXP Developer Tool.");
     return;
   }
 
   busy = true;
+  ui.clearMessage();
   ui.setLocked(true, "Iniciando proceso...");
   ui.setStatus("Procesando");
 
@@ -106,7 +123,7 @@ async function handleApply(params) {
   } catch (error) {
     console.error("[HalfTonesMaker2] Error:", error);
     ui.setStatus("Error");
-    await showAlert(error && error.message ? error.message : "Ocurrió un error al aplicar los semitonos.");
+    ui.setMessage(errorText(error) || "Ocurrió un error al aplicar los semitonos.");
   } finally {
     busy = false;
     ui.setLocked(false);
@@ -153,7 +170,9 @@ function reportLoadFailure() {
   const detail = loadError && loadError.message ? loadError.message : String(loadError);
   console.error("[HalfTonesMaker2] Error de carga irrecuperable:", detail);
   setBadge("Error de carga");
-  showAlert(`No se pudieron cargar los módulos del plugin:\n${detail}\n\nRevisa la consola de UXP Developer Tool.`);
+  setMessageText(
+    `No se pudieron cargar los módulos del plugin: ${detail}\n\nRevisa la consola de UXP Developer Tool.`
+  );
 }
 
 /**
@@ -207,15 +226,27 @@ function whenDomReady(callback) {
 // Diagnóstico global: un error de script debe verse en la cabecera, no quedar
 // escondido en la consola.
 window.addEventListener("error", (event) => {
-  console.error("[HalfTonesMaker2] Error no controlado:", (event && (event.error || event.message)) || event);
-  if (uiController) uiController.setStatus("Error");
-  else setBadge("Error de script");
+  const detail = (event && (event.error || event.message)) || event;
+  console.error("[HalfTonesMaker2] Error no controlado:", detail);
+  if (uiController) {
+    uiController.setStatus("Error");
+    uiController.setMessage(errorText(detail));
+  } else {
+    setBadge("Error de script");
+    setMessageText(errorText(detail));
+  }
 });
 
 window.addEventListener("unhandledrejection", (event) => {
-  console.error("[HalfTonesMaker2] Promesa rechazada:", event && event.reason);
-  if (uiController) uiController.setStatus("Error");
-  else setBadge("Error de script");
+  const detail = event && event.reason;
+  console.error("[HalfTonesMaker2] Promesa rechazada:", detail);
+  if (uiController) {
+    uiController.setStatus("Error");
+    uiController.setMessage(errorText(detail));
+  } else {
+    setBadge("Error de script");
+    setMessageText(errorText(detail));
+  }
 });
 
 // Vía 1: ciclo de vida del panel (según versión de Photoshop puede no llegar).

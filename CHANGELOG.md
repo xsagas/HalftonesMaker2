@@ -52,6 +52,15 @@ First public release of the plugin.
   after `placedLayerEditContents`; the plugin now waits until the content document
   (and later the host document) is active, so the mask cannot be created in the
   wrong document.
+- Native Photoshop dialogs appeared while the plugin ran: the Mode → Grayscale
+  prompt ("Discard color information?"), the Bitmap conversion dialog and the
+  "Save changes to the Smart Object?" prompt. Every batchPlay descriptor now
+  sets `_options.dialogOptions = "silent"` (plus `suppressProgressBar`), and the
+  `close` descriptor no longer requests `forceNotify`. If a command would need
+  a prompt, Photoshop returns a scripting error instead of opening a window.
+- Panel errors were reported with `core.showAlert` (a modal window). They are now
+  rendered inline below the header (`#status-message`), so the plugin never
+  steals focus from Photoshop.
 
 ### Known limitations
 

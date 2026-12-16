@@ -193,6 +193,7 @@ class UIController {
   resetToDefaults(onReset) {
     this.setParams(DEFAULT_PARAMS);
     this.setStatus("Valores restablecidos");
+    this.clearMessage();
     if (typeof onReset === "function") onReset();
   }
 
@@ -359,6 +360,36 @@ class UIController {
   setStatus(text) {
     const badge = byId("status-badge");
     if (badge) badge.textContent = text;
+  }
+
+  /**
+   * Muestra un aviso en línea bajo la cabecera.
+   *
+   * Sustituye a los diálogos nativos (`core.showAlert`): el plugin nunca debe
+   * abrir una ventana modal ni robarle el foco a Photoshop.
+   *
+   * @param {string} text
+   * @param {"error"|"info"} [kind]
+   */
+  setMessage(text, kind = "error") {
+    const box = byId("status-message");
+    if (!box) return;
+
+    const message = text == null ? "" : String(text);
+    box.textContent = message;
+    toggleClass(box, "hidden", message.length === 0);
+    toggleClass(box, "is-info", kind === "info");
+
+    try {
+      box.setAttribute("role", kind === "error" ? "alert" : "status");
+    } catch (_) {
+      // UXP ignora role/aria-* en algunos widgets.
+    }
+  }
+
+  /** Limpia el aviso en línea. */
+  clearMessage() {
+    this.setMessage("", "info");
   }
 }
 

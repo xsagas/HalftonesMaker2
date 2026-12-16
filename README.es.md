@@ -19,6 +19,10 @@ sin tocar la capa original.
 - Capa de **relleno sólido** opcional detrás de las capas de semitono.
 - Todo se ejecuta dentro de `executeAsModal` con historial suspendido: si un paso
   falla, el documento se revierte en lugar de quedar a medias.
+- **Sin diálogos nativos**: cada comando se envía con `_options.dialogOptions =
+  "silent"`, así nunca aparecen las ventanas de Mapa de Bits, "¿Descartar la
+  información de color?" ni "¿Guardar los cambios del Objeto Inteligente?".
+  Los errores se muestran en línea dentro del panel.
 - Interfaz en español, con widgets nativos Spectrum de UXP.
 
 ## Requisitos
@@ -118,6 +122,11 @@ pull request. Consulta [CHANGELOG.md](CHANGELOG.md) para el historial de version
   inspeccionar `ht2Debug.booted` / `ht2Debug.loadError`.
 - "No hay ningún documento abierto en Photoshop." significa que se aplicó el
   panel sin un documento activo.
+- Los errores nunca abren un diálogo modal: aparecen como una línea roja bajo la
+  cabecera del panel (y en la consola de UXP Developer Tool).
+- Si un comando necesitara una ventana nativa (por ejemplo el diálogo de Mapa de
+  Bits), Photoshop devuelve un error de scripting en lugar de mostrarla; el panel
+  muestra ese error en línea.
 - Si Photoshop avisa de que no pudo crear la máscara, comprueba que la capa
   seleccionada es una capa de píxeles normal y que el contenido de su Objeto
   Inteligente es editable (no un recurso vinculado o no soportado).
