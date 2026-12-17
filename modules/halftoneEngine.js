@@ -19,6 +19,55 @@ function delay(ms) {
 }
 
 /**
+ * Enum `shape` de Photoshop para cada forma del panel.
+ *
+ * El valor del `sp-picker` es un identificador de la interfaz y NO siempre
+ * coincide con el enum de Action Manager. El caso crítico es "Línea": Photoshop
+ * lo graba como `lineClass` (ver resources/descriptores.md). Si se envía un
+ * valor que Photoshop no reconoce, el comando `convertMode` abre el diálogo
+ * "Pantalla de semitono" para que el usuario complete la configuración, incluso
+ * con `dialogOptions: "silent"`. Por eso se traduce siempre antes de enviarlo.
+ */
+const SHAPE_ENUMS = Object.freeze({
+  round: "round",
+  diamond: "diamond",
+  ellipse: "ellipse",
+  line: "lineClass",
+  // Alias exacto: el picker también puede enviar el enum ya traducido.
+  lineclass: "lineClass",
+  square: "square",
+  cross: "cross"
+});
+
+/** Orden de búsqueda por etiqueta; "lineClass" antes que "line". */
+const SHAPE_ALIASES = ["lineclass", "ellipse", "diamond", "square", "cross", "round", "line"];
+
+/**
+ * Traduce la forma elegida en el panel al enum que espera Photoshop.
+ * Acepta tanto el identificador de la UI (`line`) como el enum exacto
+ * (`lineClass`) o una etiqueta como "Línea (Line)". Si no se reconoce se usa
+ * "round" para no abrir nunca el diálogo.
+ *
+ * @param {string} shape
+ * @returns {string}
+ */
+function toShapeEnum(shape) {
+  const normalized = String(shape || "").trim().toLowerCase();
+
+  if (Object.prototype.hasOwnProperty.call(SHAPE_ENUMS, normalized)) {
+    return SHAPE_ENUMS[normalized];
+  }
+
+  // Respaldo para valores que lleguen como texto visible del menú.
+  for (const alias of SHAPE_ALIASES) {
+    if (normalized.includes(alias)) return SHAPE_ENUMS[alias];
+  }
+
+  console.warn(`[HalfTonesMaker2] Forma de punto desconocida: "${shape}". Se usa "round".`);
+  return SHAPE_ENUMS.round;
+}
+
+/**
  * Espera a que el documento activo cumpla una condición.
  * Necesario porque abrir/cerrar el contenido de un Objeto Inteligente cambia
  * el documento activo y la lectura inmediata puede devolver el anterior.
@@ -234,7 +283,7 @@ async function renderHalftoneIntoSmartObject(
             method: { _enum: "method", _value: "halftoneScreen" },
             frequency: { _unit: "densityUnit", _value: params.frequency },
             angle: { _unit: "angleUnit", _value: angle },
-            shape: { _enum: "shape", _value: params.shape }
+            shape: { _enum: "shape", _value: toShapeEnum(params.shape) }
           }
         },
         // Seleccionar todo y copiar píxeles
@@ -605,5 +654,7 @@ async function applyHalftones(params, onProgress) {
 }
 
 module.exports = {
-  applyHalftones
+  applyHalftones,
+  // Expuesto para pruebas estáticas del mapeo de formas.
+  toShapeEnum
 };

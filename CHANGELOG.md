@@ -70,6 +70,13 @@ First public release of the plugin.
   `askMissing` in Color Settings for the duration of the run and restores the
   previous values in a `finally` block (it does not touch them if the current
   values cannot be read).
+- Changing **Dot shape** away from Round opened the native **Halftone Screen**
+  dialog during the run. The picker sent `line` for *Line*, but Photoshop's enum
+  is `lineClass` (`BitmapHalfToneType.LINE`); an invalid enum makes `convertMode`
+  ask for the missing settings even with `dialogOptions: "silent"`. Every shape
+  is now mapped to the exact enum recorded in `resources/descriptores.md`
+  (`round`, `diamond`, `ellipse`, `lineClass`, `square`, `cross`) and unknown
+  values fall back to `round`, so the dialog never opens.
 
 ### Known limitations
 
